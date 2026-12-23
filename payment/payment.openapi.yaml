@@ -1,0 +1,98 @@
+openapi: 3.1.0
+info:
+  title: Contrat inter-groupes — Payment API
+  version: 1.0.0
+  description: |
+    Paiement simulé, interchangeable entre groupes (PROJET.md annexe B.2).
+    Résultat déterministe : succès par défaut, échec si `simulate: fail`.
+    Publie `payment.succeeded` / `payment.failed` sur le stream `EVENTS_STREAM` (voir EVENTS.md).
+servers:
+  - { url: http://localhost:8080/api/v1, description: Via le gateway de l'hôte }
+  - { url: http://localhost:3005/api/v1, description: Développement local (port publié conseillé 3005) }
+security: [ { bearerAuth: [] } ]
+paths:
+  /payments:
+    post:
+      summary: Paie une référence de l'hôte (commande, réservation…)
+      description: Idempotent sur (referenceId, userId) — rejouer le même POST renvoie 200 avec le paiement existant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PaymentInput' }
+      responses:
+        '201': { description: Paiement créé, headers: { Location: { schema: { type: string } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '200': { description: Paiement déjà existant pour (referenceId, userId), content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { description: Non authentifié }
+    get:
+      summary: Liste paginée des paiements de l'utilisateur (tous pour admin)
+      parameters:
+        - { name: referenceId, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentPage' } } } }
+        '401': { description: Non authentifié }
+  /payments/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get:
+      summary: Détail d'un paiement (propriétaire ou admin)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '401': { description: Non authentifié }
+        '403': { description: Paiement d'un autre utilisateur }
+        '404': { $ref: '#/components/responses/Problem' }
+  /health:
+    servers: [ { url: http://localhost:3005 } ]
+    get:
+      security: []
+      summary: Liveness
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string, const: ok }, service: { type: string } } } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT, description: "HS256 signé avec le JWT_SECRET de l'hôte ; claims sub (userId) et role (user | admin)" }
+  schemas:
+    PaymentInput:
+      type: object
+      required: [referenceId, amountCents]
+      properties:
+        referenceId: { type: string, description: Identifiant de l'objet central de l'hôte, opaque }
+        amountCents: { type: integer, minimum: 0 }
+        currency: { type: string, default: EUR }
+        simulate: { type: string, enum: [succeed, fail], description: Force le résultat (défaut succeed) }
+    Payment:
+      type: object
+      required: [id, referenceId, userId, amountCents, currency, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        referenceId: { type: string }
+        userId: { type: string }
+        amountCents: { type: integer }
+        currency: { type: string }
+        status: { type: string, enum: [SUCCEEDED, FAILED] }
+        createdAt: { type: string, format: date-time }
+    PaymentPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+    Problem:
+      type: object
+      description: RFC 9457
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+  responses:
+    Problem:
+      description: Erreur au format problem+json
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
