@@ -149,7 +149,48 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+# ---------- Microservice Payment ----------
+  payment-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: polyshop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir dans .env}
+      POSTGRES_DB: payment
+    volumes:
+      - payment_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U polyshop -d payment"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  payment:
+    build: ./payment
+    image: pcf/payment:1.0
+    ports:
+      - "3005:3000"
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://polyshop:${POSTGRES_PASSWORD:?définir dans .env}@payment-db:5432/payment
+      REDIS_URL: redis://redis:6379
+      EVENTS_STREAM: polyshop:events
+      JWT_SECRET: ${JWT_SECRET:?définir dans .env}
+      JWT_ISSUER: polyshop-auth
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+    depends_on:
+      payment-db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+
+
+
 volumes:
   auth-data:
   redis-data:
   boutique-data:
+  payment_db_data:
