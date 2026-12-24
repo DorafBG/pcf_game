@@ -23,9 +23,16 @@ async function handleRegister() {
     })
     // Redirection vers le login après inscription réussie
     router.push('/')
-  } catch (err: any) {
-    errorMessage.value = err.response?.data?.message || 'Erreur lors de l\'inscription.'
-  } finally {
+ } catch (err: any) {
+  const data = err.response?.data
+  console.error('Erreur register :', err.response?.status, data || err.message)
+
+  if (Array.isArray(data?.errors) && data.errors.length > 0) {
+    errorMessage.value = data.errors.map((e: any) => e.message || `${e.field}: invalide`).join(' | ')
+  } else {
+    errorMessage.value = data?.detail || data?.message || data?.title || 'Erreur lors de l\'inscription.'
+  }
+} finally {
     loading.value = false
   }
 }
