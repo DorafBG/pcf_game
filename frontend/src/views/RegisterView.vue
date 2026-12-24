@@ -16,16 +16,23 @@ async function handleRegister() {
   loading.value = true
 
   try {
-    await api.post('/auth/register', {
+    await api.post('api/v1/auth/register', {
       username: username.value,
       email: email.value,
       password: password.value
     })
     // Redirection vers le login après inscription réussie
     router.push('/')
-  } catch (err: any) {
-    errorMessage.value = err.response?.data?.message || 'Erreur lors de l\'inscription.'
-  } finally {
+ } catch (err: any) {
+  const data = err.response?.data
+  console.error('Erreur register :', err.response?.status, data || err.message)
+
+  if (Array.isArray(data?.errors) && data.errors.length > 0) {
+    errorMessage.value = data.errors.map((e: any) => e.message || `${e.field}: invalide`).join(' | ')
+  } else {
+    errorMessage.value = data?.detail || data?.message || data?.title || 'Erreur lors de l\'inscription.'
+  }
+} finally {
     loading.value = false
   }
 }

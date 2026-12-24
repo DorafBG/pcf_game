@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { computed } from 'vue'
+
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -9,24 +11,31 @@ function goTo(path: string) {
   router.push(path)
 }
 
+const username = computed(() => {
+  if (authStore.user?.username) return authStore.user.username
+  if (authStore.user?.email) return authStore.user.email.split('@')[0]
+  return 'Joueur'
+})
 function handleLogout() {
   authStore.logout()
   router.push('/')
 }
+console.log('authStore.user =', authStore.user)
 </script>
-
+console.log('authStore.user =', authStore.user)
 <template>
   <div class="dashboard-container">
     <header class="dashboard-header">
       <div class="user-info">
         <span class="avatar">✂️</span>
-        <span class="welcome-text">Bienvenue, Joueur !</span>
+        <span class="welcome-text">Bienvenue, {{ username }} !</span>
       </div>
       <button @click="handleLogout" class="paper-btn logout-btn">Déconnexion</button>
     </header>
 
     <main class="menu-content">
       <h1 class="game-title">Chifoumi Microservices 🪨📜✂️</h1>
+      
       
       <div class="cards-grid">
         <!-- Carte Jouer -->
